@@ -86,3 +86,12 @@ test('parent mailbox keeps every message and needs the parent PIN', async () => 
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.items[0].subject, 'Payment received');
 });
+
+test('health reports setup without revealing secrets', async () => {
+  const { default: health } = await import('../api/health.js');
+  const res = mockRes();
+  await health(req({}), res);
+  assert.equal(res.body.ok, true);
+  assert.equal(res.body.redis, 'ok');
+  assert.ok(!JSON.stringify(res.body).includes('secret-key'));
+});

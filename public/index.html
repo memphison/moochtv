@@ -84,6 +84,7 @@
       <button id="copyBtn" class="btn" type="button">Copy code</button>
       <button id="newBtn" class="btn ghost" type="button">I need a new code</button>
     </div>
+    <p id="netErr" class="err" role="alert"></p>
     <p id="slow" class="help" hidden>Taking a while? Make sure the TV said the code was sent, then try sending it again.</p>
   </div>
 </section>
@@ -190,7 +191,10 @@
       await fetchCodes();
     } catch (e) {
       if (e.auth) { pin = ''; localStorage.removeItem('mooch.pin'); stop(); show('pinView'); $('pinErr').textContent = e.message; return; }
+      $('netErr').textContent = "Can't reach MoochTV right now. Check your internet, or tell Dad.";
+      return;
     }
+    $('netErr').textContent = '';
     if (current) renderCode(); else renderGrid();
   }
   function stop() { if (timer) clearInterval(timer); timer = null; }
