@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MoochTV</title>
+<meta name="theme-color" content="#14121f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MoochTV">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="manifest" href="/manifest.json">
+<style>
+  :root { --bg:#14121f; --card:#221f33; --text:#f4f2ff; --muted:#a49fc0; --accent:#ffcf4a; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; background:var(--bg); color:var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Rounded", "Segoe UI", system-ui, sans-serif; }
+  body { min-height:100vh; padding: max(20px, env(safe-area-inset-top)) 18px max(24px, env(safe-area-inset-bottom)); }
+  header { display:flex; align-items:center; justify-content:space-between; margin-bottom:18px; }
+  h1 { font-size:28px; margin:0; letter-spacing:-0.5px; }
+  h1 span { color:var(--accent); }
+  .sub { color:var(--muted); font-size:15px; margin:4px 0 0; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .tile { position:relative; border:0; border-radius:22px; padding:22px 14px; min-height:118px; color:#fff;
+    font-size:20px; font-weight:700; text-align:left; display:flex; flex-direction:column; justify-content:flex-end; cursor:pointer; }
+  .tile:active { transform:scale(0.97); }
+  .badge { position:absolute; top:12px; right:12px; background:#fff; color:#111; font-size:12px; font-weight:800;
+    border-radius:999px; padding:4px 9px; }
+  .view { display:none; }
+  .view.on { display:block; }
+  .back { background:none; border:0; color:var(--muted); font-size:17px; padding:8px 0; cursor:pointer; }
+  .panel { background:var(--card); border-radius:26px; padding:28px 22px; margin-top:12px; text-align:center; }
+  .svc { font-size:22px; font-weight:800; margin:0 0 6px; }
+  .code { font-size:64px; font-weight:800; letter-spacing:10px; font-variant-numeric:tabular-nums; margin:18px 0 6px; user-select:all; }
+  .meta { color:var(--muted); font-size:15px; }
+  .btn { display:block; width:100%; border:0; border-radius:16px; padding:17px; font-size:18px; font-weight:700;
+    background:var(--accent); color:#1b1600; margin-top:20px; cursor:pointer; }
+  .btn.ghost { background:transparent; color:var(--muted); border:1px solid #3a3550; }
+  .steps { text-align:left; color:var(--muted); font-size:16px; line-height:1.5; padding-left:22px; margin:14px 0 0; }
+  .dots { display:inline-flex; gap:8px; margin:22px 0 10px; }
+  .dots i { width:14px; height:14px; border-radius:50%; background:var(--accent); animation:b 1.2s infinite ease-in-out; }
+  .dots i:nth-child(2){ animation-delay:.15s } .dots i:nth-child(3){ animation-delay:.3s }
+  @keyframes b { 0%,80%,100%{ transform:scale(.5); opacity:.4 } 40%{ transform:scale(1); opacity:1 } }
+  input.pin { width:100%; font-size:34px; text-align:center; letter-spacing:12px; padding:14px; border-radius:16px;
+    border:2px solid #3a3550; background:#1a1828; color:var(--text); margin-top:16px; }
+  .err { color:#ff8a8a; min-height:22px; margin-top:10px; }
+  .help { margin-top:18px; font-size:14px; color:var(--muted); }
+</style>
+</head>
+<body>
+
+<section id="pinView" class="view">
+  <header><div><h1>Mooch<span>TV</span></h1><p class="sub">Enter the family PIN once.</p></div></header>
+  <div class="panel">
+    <form id="pinForm">
+      <input id="pinInput" class="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="••••" aria-label="Family PIN">
+      <button class="btn" type="submit">Let me in</button>
+      <div id="pinErr" class="err" role="alert"></div>
+    </form>
+  </div>
+</section>
+
+<section id="homeView" class="view">
+  <header><div><h1>Mooch<span>TV</span></h1><p class="sub">Tap the app that's asking for a code.</p></div></header>
+  <div id="grid" class="grid"></div>
+  <p class="help">Codes show up here by themselves. No need to ask anyone.</p>
+</section>
+
+<section id="codeView" class="view">
+  <button id="backBtn" class="back" type="button">‹ All apps</button>
+  <div class="panel">
+    <p id="svcName" class="svc"></p>
+    <div id="waiting">
+      <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+      <p class="meta">Waiting for your code…</p>
+      <ol class="steps">
+        <li>On the TV, pick <b>send code</b> (email or text is fine).</li>
+        <li>Keep this screen open. The code pops up here in a few seconds.</li>
+      </ol>
+    </div>
+    <div id="ready" hidden>
+      <div id="codeText" class="code"></div>
+      <p id="codeMeta" class="meta"></p>
+      <button id="copyBtn" class="btn" type="button">Copy code</button>
+      <button id="newBtn" class="btn ghost" type="button">I need a new code</button>
+    </div>
+    <p id="slow" class="help" hidden>Taking a while? Make sure the TV said the code was sent, then try sending it again.</p>
+  </div>
+</section>
+
+<script>
+(() => {
+  const SERVICES = [
+    { id: 'netflix', name: 'Netflix', color: '#e50914' },
+    { id: 'disney', name: 'Disney+', color: '#113ccf' },
+    { id: 'hulu', name: 'Hulu', color: '#12a35a' },
+    { id: 'hbomax', name: 'HBO Max', color: '#5b2ee0' },
+    { id: 'paramount', name: 'Paramount+', color: '#0064ff' },
+    { id: 'peacock', name: 'Peacock', color: '#2b2b2b' },
+    { id: 'apple', name: 'Apple TV', color: '#3a3a3c' },
+    { id: 'other', name: 'Something else', color: '#6b5a2e' },
+  ];
+  const $ = (id) => document.getElementById(id);
+  let pin = localStorage.getItem('mooch.pin') || '';
+  let codes = {};
+  let serverSkew = 0;
+  let current = null;
+  let openedAt = 0;
+  let dismissedAt = {};
+  let timer = null;
+
+  function show(view) {
+    for (const v of ['pinView', 'homeView', 'codeView']) $(v).classList.toggle('on', v === view);
+  }
+
+  async function fetchCodes() {
+    const res = await fetch('/api/codes', { headers: { 'x-family-pin': pin }, cache: 'no-store' });
+    if (res.status === 401 || res.status === 429) {
+      const body = await res.json().catch(() => ({}));
+      const err = new Error(body.error || 'Wrong PIN');
+      err.auth = true;
+      throw err;
+    }
+    if (!res.ok) throw new Error('Could not reach MoochTV');
+    const data = await res.json();
+    serverSkew = data.now - Date.now();
+    codes = data.codes || {};
+  }
+
+  const now = () => Date.now() + serverSkew;
+  function liveCode(id) {
+    const c = codes[id];
+    if (!c || c.expiresAt <= now()) return null;
+    if (dismissedAt[id] && c.at <= dismissedAt[id]) return null;
+    return c;
+  }
+
+  function renderGrid() {
+    const grid = $('grid');
+    grid.replaceChildren();
+    for (const s of SERVICES) {
+      const b = document.createElement('button');
+      b.className = 'tile';
+      b.type = 'button';
+      b.style.background = s.color;
+      b.textContent = s.name;
+      if (liveCode(s.id)) {
+        const badge = document.createElement('span');
+        badge.className = 'badge';
+        badge.textContent = 'Code ready';
+        b.appendChild(badge);
+      }
+      b.addEventListener('click', () => openService(s));
+      grid.appendChild(b);
+    }
+  }
+
+  function ago(ms) {
+    const s = Math.max(0, Math.round(ms / 1000));
+    if (s < 60) return `${s} seconds ago`;
+    const m = Math.round(s / 60);
+    return m === 1 ? '1 minute ago' : `${m} minutes ago`;
+  }
+
+  function renderCode() {
+    if (!current) return;
+    const c = liveCode(current.id);
+    $('waiting').hidden = !!c;
+    $('ready').hidden = !c;
+    $('slow').hidden = !!c || Date.now() - openedAt < 120000;
+    if (c) {
+      $('codeText').textContent = c.code;
+      const left = Math.max(0, Math.round((c.expiresAt - now()) / 60000));
+      $('codeMeta').textContent = `Arrived ${ago(now() - c.at)} by ${c.source === 'text' ? 'text' : 'email'} · good for about ${left} more min`;
+    }
+  }
+
+  function openService(s) {
+    current = s;
+    openedAt = Date.now();
+    $('svcName').textContent = s.name;
+    $('copyBtn').textContent = 'Copy code';
+    show('codeView');
+    renderCode();
+    poll(3000);
+  }
+
+  async function tick() {
+    try {
+      await fetchCodes();
+    } catch (e) {
+      if (e.auth) { pin = ''; localStorage.removeItem('mooch.pin'); stop(); show('pinView'); $('pinErr').textContent = e.message; return; }
+    }
+    if (current) renderCode(); else renderGrid();
+  }
+  function stop() { if (timer) clearInterval(timer); timer = null; }
+  function poll(ms) { stop(); tick(); timer = setInterval(tick, ms); }
+
+  $('backBtn').addEventListener('click', () => { current = null; show('homeView'); renderGrid(); poll(15000); });
+  $('copyBtn').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('codeText').textContent); $('copyBtn').textContent = 'Copied!'; }
+    catch { $('copyBtn').textContent = 'Press and hold the code to copy'; }
+  });
+  $('newBtn').addEventListener('click', () => {
+    const c = codes[current.id];
+    if (c) dismissedAt[current.id] = c.at;
+    openedAt = Date.now();
+    renderCode();
+  });
+
+  $('pinForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    pin = $('pinInput').value.trim();
+    $('pinErr').textContent = '';
+    try {
+      await fetchCodes();
+      localStorage.setItem('mooch.pin', pin);
+      $('pinInput').value = '';
+      show('homeView'); renderGrid(); poll(15000);
+    } catch (err) {
+      $('pinErr').textContent = err.message;
+    }
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && pin) tick();
+  });
+
+  if (pin) { show('homeView'); renderGrid(); poll(15000); } else { show('pinView'); }
+})();
+</script>
+</body>
+</html>

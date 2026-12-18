@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MoochTV · Parent mailbox</title>
+<meta name="robots" content="noindex">
+<style>
+  body { margin:0; padding:20px; background:#14121f; color:#f4f2ff; font-family:-apple-system, system-ui, sans-serif; }
+  h1 { font-size:24px; margin:0 0 14px; }
+  form { display:flex; gap:8px; margin-bottom:16px; }
+  input { flex:1; font-size:18px; padding:10px; border-radius:10px; border:1px solid #3a3550; background:#1a1828; color:#fff; }
+  button { font-size:16px; padding:10px 16px; border-radius:10px; border:0; background:#ffcf4a; font-weight:700; }
+  details { background:#221f33; border-radius:14px; padding:12px 14px; margin-bottom:10px; }
+  summary { cursor:pointer; }
+  .m { color:#a49fc0; font-size:13px; }
+  pre { white-space:pre-wrap; word-break:break-word; font-size:13px; color:#d8d4ee; }
+  .err { color:#ff8a8a; }
+</style>
+</head>
+<body>
+<h1>Parent mailbox</h1>
+<form id="f"><input id="p" type="password" inputmode="numeric" placeholder="Parent PIN" aria-label="Parent PIN"><button>Open</button></form>
+<div id="err" class="err"></div>
+<div id="list"></div>
+<script>
+(() => {
+  const f = document.getElementById('f'), p = document.getElementById('p'), list = document.getElementById('list'), err = document.getElementById('err');
+  async function load(pin) {
+    err.textContent = '';
+    const res = await fetch('/api/mail', { headers: { 'x-parent-pin': pin }, cache: 'no-store' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { err.textContent = data.error || 'Could not load'; sessionStorage.removeItem('mooch.parent'); return; }
+    sessionStorage.setItem('mooch.parent', pin);
+    list.replaceChildren();
+    if (!data.items.length) { list.textContent = 'Nothing yet.'; return; }
+    for (const it of data.items) {
+      const d = document.createElement('details');
+      const s = document.createElement('summary');
+      s.textContent = `${it.subject || '(no subject)'}${it.code ? '  ·  code ' + it.code : ''}`;
+      const m = document.createElement('div');
+      m.className = 'm';
+      m.textContent = `${new Date(it.at).toLocaleString()} · ${it.source} · ${it.service} · ${it.from || ''}`;
+      const pre = document.createElement('pre');
+      pre.textContent = it.text || '';
+      s.appendChild(document.createElement('br'));
+      s.appendChild(m);
+      d.append(s, pre);
+      list.appendChild(d);
+    }
+  }
+  f.addEventListener('submit', (e) => { e.preventDefault(); load(p.value.trim()); });
+  const saved = sessionStorage.getItem('mooch.parent');
+  if (saved) load(saved);
+})();
+</script>
+</body>
+</html>
