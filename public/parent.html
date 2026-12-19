@@ -3,11 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MoochTV · Parent mailbox</title>
+<title>MoochTV · Benefactor HQ</title>
 <meta name="robots" content="noindex">
 <style>
   body { margin:0; padding:20px; background:#14121f; color:#f4f2ff; font-family:-apple-system, system-ui, sans-serif; }
-  h1 { font-size:24px; margin:0 0 14px; }
+  h1 { font-size:24px; margin:0 0 4px; }
+  h1 + .m { margin-bottom:14px; }
+  a.home { color:#a49fc0; text-decoration:none; display:inline-block; margin-bottom:10px; }
   form { display:flex; gap:8px; margin-bottom:16px; }
   input { flex:1; font-size:18px; padding:10px; border-radius:10px; border:1px solid #3a3550; background:#1a1828; color:#fff; }
   button { font-size:16px; padding:10px 16px; border-radius:10px; border:0; background:#ffcf4a; font-weight:700; }
@@ -19,8 +21,10 @@
 </style>
 </head>
 <body>
-<h1>Parent mailbox</h1>
-<form id="f"><input id="p" type="password" inputmode="numeric" placeholder="Parent PIN" aria-label="Parent PIN"><button>Open</button></form>
+<a class="home" href="/">‹ MoochTV</a>
+<h1>Benefactor HQ</h1>
+<p class="m">Benefactor's Eyes Only. Your children are thriving. Your checking account is not.</p>
+<form id="f"><input id="p" type="password" inputmode="numeric" placeholder="Benefactor PIN" aria-label="Benefactor PIN"><button>Enter</button></form>
 <div id="err" class="err"></div>
 <div id="list"></div>
 <script>
@@ -30,10 +34,10 @@
     err.textContent = '';
     const res = await fetch('/api/mail', { headers: { 'x-parent-pin': pin }, cache: 'no-store' });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) { err.textContent = data.error || 'Could not load'; sessionStorage.removeItem('mooch.parent'); return; }
+    if (!res.ok) { err.textContent = res.status === 401 ? 'Wrong Benefactor PIN.' : (data.error || 'Could not load'); sessionStorage.removeItem('mooch.parent'); return; }
     sessionStorage.setItem('mooch.parent', pin);
     list.replaceChildren();
-    if (!data.items.length) { list.textContent = 'Nothing yet.'; return; }
+    if (!data.items.length) { list.textContent = 'Nothing yet. Enjoy the silence.'; return; }
     for (const it of data.items) {
       const d = document.createElement('details');
       const s = document.createElement('summary');

@@ -7,8 +7,8 @@ The kids open **moochtv.com**, tap the app that's asking for a code, and the cod
 - Every streaming account uses an address at `@moochtv.com` (for example `codes@moochtv.com`).
 - Mail to moochtv.com is caught by Cloudflare Email Routing; a small Cloudflare Email Worker posts it to `/api/ingest`.
 - Texted codes are posted to `/api/ingest` by an iPhone Shortcuts automation on Dad's phone.
-- MoochTV pulls out the code, keeps it for 15 minutes, and shows it on the page behind a family PIN.
-- Every email and text that arrives (codes or not, such as password resets and billing) is kept in the **parent mailbox** at `/parent` for 30 days, behind a separate parent PIN.
+- MoochTV pulls out the code, keeps it for 15 minutes, and shows it on the page behind the Mooch Pass (`FAMILY_PIN`).
+- Every email and text that arrives (codes or not, such as password resets and billing) is kept in **Benefactor HQ** (`/parent`) for 30 days, behind the Benefactor PIN (`PARENT_PIN`).
 
 ## Setup (about 30 minutes)
 

@@ -45,25 +45,52 @@
     border:2px solid #3a3550; background:#1a1828; color:var(--text); margin-top:16px; }
   .err { color:#ff8a8a; min-height:22px; margin-top:10px; }
   .help { margin-top:18px; font-size:14px; color:var(--muted); }
+  .role { background:var(--card); border-radius:22px; padding:20px; margin-top:14px; }
+  .role svg { width:28px; height:28px; stroke:var(--accent); fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  .role h2 { font-size:20px; margin:10px 0 4px; }
+  .role p { color:var(--muted); margin:0; font-size:15px; }
+  .role .btn { margin-top:16px; text-align:center; text-decoration:none; }
+  .btn.dim { background:#3d3850; color:#fff; }
+  .tagline { text-align:center; color:var(--muted); font-size:14px; margin-top:22px; }
+  .yay { color:var(--accent); font-weight:700; margin:0; }
 </style>
 </head>
 <body>
 
+<section id="landingView" class="view">
+  <header><div><h1>Mooch<span>TV</span></h1><p class="sub">Welcome to the family.</p></div></header>
+  <div class="role">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7a2 2 0 0 1 2-2h11a1 1 0 0 1 1 1v2"/><path d="M4 7v10a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1H6a2 2 0 0 1-2-2"/><path d="M16 13h2"/></svg>
+    <h2>I'm the Benefactor</h2>
+    <p>I pay for everything. Apparently, forever.</p>
+    <a class="btn" href="/parent">Enter Benefactor HQ</a>
+  </div>
+  <div class="role">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3"/><path d="M3 13a2 2 0 0 1 4 0v1h10v-1a2 2 0 0 1 4 0v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M6 18v2M18 18v2"/></svg>
+    <h2>I'm a Moocher</h2>
+    <p>I'm just here to watch something.</p>
+    <button id="moochBtn" class="btn dim" type="button">Start Mooching</button>
+  </div>
+  <p class="tagline">Family. The original subscription you can't cancel.</p>
+</section>
+
 <section id="pinView" class="view">
-  <header><div><h1>Mooch<span>TV</span></h1><p class="sub">Enter the family PIN once.</p></div></header>
+  <button id="pinBack" class="back" type="button">‹ Back</button>
+  <header><div><h1>Mooch<span>TV</span></h1><p class="sub">Enter the Mooch Pass. You only do this once.</p></div></header>
   <div class="panel">
     <form id="pinForm">
-      <input id="pinInput" class="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="••••" aria-label="Family PIN">
-      <button class="btn" type="submit">Let me in</button>
+      <input id="pinInput" class="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="••••" aria-label="Mooch Pass">
+      <button class="btn" type="submit">Start Mooching</button>
       <div id="pinErr" class="err" role="alert"></div>
     </form>
   </div>
 </section>
 
 <section id="homeView" class="view">
-  <header><div><h1>Mooch<span>TV</span></h1><p class="sub">Tap the app that's asking for a code.</p></div></header>
+  <header><div><h1>Mooch<span>TV</span></h1><p class="sub">What are we mooching today? Tap the app that wants a code.</p></div></header>
   <div id="grid" class="grid"></div>
-  <p class="help">Codes show up here by themselves. No need to ask anyone.</p>
+  <p class="help">Codes show up here by themselves. No need to bother the Benefactor.</p>
+  <p class="tagline">Your inheritance, one episode at a time.</p>
 </section>
 
 <section id="codeView" class="view">
@@ -72,20 +99,22 @@
     <p id="svcName" class="svc"></p>
     <div id="waiting">
       <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
-      <p class="meta">Waiting for your code…</p>
+      <p class="meta">Mooching in progress…</p>
       <ol class="steps">
         <li>On the TV, pick <b>send code</b> (email or text is fine).</li>
         <li>Keep this screen open. The code pops up here in a few seconds.</li>
       </ol>
     </div>
     <div id="ready" hidden>
+      <p class="yay">Your Benefactor provides.</p>
       <div id="codeText" class="code"></div>
       <p id="codeMeta" class="meta"></p>
+      <p class="meta">Another successful act of financial dependence.</p>
       <button id="copyBtn" class="btn" type="button">Copy code</button>
       <button id="newBtn" class="btn ghost" type="button">I need a new code</button>
     </div>
     <p id="netErr" class="err" role="alert"></p>
-    <p id="slow" class="help" hidden>Taking a while? Make sure the TV said the code was sent, then try sending it again.</p>
+    <p id="slow" class="help" hidden>Even freeloading requires patience. Make sure the TV said the code was sent, then try sending it again.</p>
   </div>
 </section>
 
@@ -111,14 +140,14 @@
   let timer = null;
 
   function show(view) {
-    for (const v of ['pinView', 'homeView', 'codeView']) $(v).classList.toggle('on', v === view);
+    for (const v of ['landingView', 'pinView', 'homeView', 'codeView']) $(v).classList.toggle('on', v === view);
   }
 
   async function fetchCodes() {
     const res = await fetch('/api/codes', { headers: { 'x-family-pin': pin }, cache: 'no-store' });
     if (res.status === 401 || res.status === 429) {
       const body = await res.json().catch(() => ({}));
-      const err = new Error(body.error || 'Wrong PIN');
+      const err = new Error(res.status === 429 ? 'Too many wrong guesses. Try again in 15 minutes.' : "That's not the Mooch Pass. Nice try.");
       err.auth = true;
       throw err;
     }
@@ -191,7 +220,7 @@
       await fetchCodes();
     } catch (e) {
       if (e.auth) { pin = ''; localStorage.removeItem('mooch.pin'); stop(); show('pinView'); $('pinErr').textContent = e.message; return; }
-      $('netErr').textContent = "Can't reach MoochTV right now. Check your internet, or tell Dad.";
+      $('netErr').textContent = "Can't reach MoochTV right now. Check your internet, or alert the Benefactor.";
       return;
     }
     $('netErr').textContent = '';
@@ -230,7 +259,10 @@
     if (document.visibilityState === 'visible' && pin) tick();
   });
 
-  if (pin) { show('homeView'); renderGrid(); poll(15000); } else { show('pinView'); }
+  $('moochBtn').addEventListener('click', () => { show('pinView'); $('pinInput').focus(); });
+  $('pinBack').addEventListener('click', () => show('landingView'));
+
+  if (pin) { show('homeView'); renderGrid(); poll(15000); } else { show('landingView'); }
 })();
 </script>
 </body>
