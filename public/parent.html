@@ -18,6 +18,9 @@
   .m { color:#a49fc0; font-size:13px; }
   pre { white-space:pre-wrap; word-break:break-word; font-size:13px; color:#d8d4ee; }
   .err { color:#ff8a8a; }
+  .tools { display:none; gap:8px; margin-bottom:14px; flex-wrap:wrap; }
+  .tools.on { display:flex; }
+  .tools button { background:transparent; color:#f4f2ff; border:1px solid #3a3550; font-weight:600; }
 </style>
 </head>
 <body>
@@ -25,6 +28,7 @@
 <h1>Benefactor HQ</h1>
 <p class="m">Benefactor's Eyes Only. Your children are thriving. Your checking account is not.</p>
 <form id="f"><input id="p" type="password" inputmode="numeric" placeholder="Benefactor PIN" aria-label="Benefactor PIN"><button>Enter</button></form>
+<div id="tools" class="tools"><button id="out" type="button">Log out</button></div>
 <div id="err" class="err"></div>
 <div id="list"></div>
 <script>
@@ -36,6 +40,8 @@
     const data = await res.json().catch(() => ({}));
     if (!res.ok) { err.textContent = res.status === 401 ? 'Wrong Benefactor PIN.' : (data.error || 'Could not load'); sessionStorage.removeItem('mooch.parent'); return; }
     sessionStorage.setItem('mooch.parent', pin);
+    f.style.display = 'none';
+    document.getElementById('tools').classList.add('on');
     list.replaceChildren();
     if (!data.items.length) { list.textContent = 'Nothing yet. Enjoy the silence.'; return; }
     for (const it of data.items) {
@@ -53,6 +59,12 @@
       list.appendChild(d);
     }
   }
+  const tools = document.getElementById('tools');
+  document.getElementById('out').addEventListener('click', () => {
+    sessionStorage.removeItem('mooch.parent');
+    list.replaceChildren(); err.textContent = '';
+    tools.classList.remove('on'); f.style.display = ''; p.value = '';
+  });
   f.addEventListener('submit', (e) => { e.preventDefault(); load(p.value.trim()); });
   const saved = sessionStorage.getItem('mooch.parent');
   if (saved) load(saved);

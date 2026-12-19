@@ -52,6 +52,7 @@
   .role .btn { margin-top:16px; text-align:center; text-decoration:none; }
   .btn.dim { background:#3d3850; color:#fff; }
   .tagline { text-align:center; color:var(--muted); font-size:14px; margin-top:22px; }
+  .logout { background:none; border:1px solid #3a3550; color:var(--muted); border-radius:999px; padding:8px 14px; font-size:14px; cursor:pointer; }
   .yay { color:var(--accent); font-weight:700; margin:0; }
 </style>
 </head>
@@ -87,14 +88,14 @@
 </section>
 
 <section id="homeView" class="view">
-  <header><div><h1>Mooch<span>TV</span></h1><p class="sub">What are we mooching today? Tap the app that wants a code.</p></div></header>
+  <header><div><h1>Mooch<span>TV</span></h1><p class="sub">What are we mooching today? Tap the app that wants a code.</p></div><button id="logoutBtn" class="logout" type="button">Log out</button></header>
   <div id="grid" class="grid"></div>
   <p class="help">Codes show up here by themselves. No need to bother the Benefactor.</p>
   <p class="tagline">Your inheritance, one episode at a time.</p>
 </section>
 
 <section id="codeView" class="view">
-  <button id="backBtn" class="back" type="button">‹ All apps</button>
+  <div style="display:flex;justify-content:space-between;align-items:center"><button id="backBtn" class="back" type="button">‹ All apps</button><button id="logoutBtn2" class="logout" type="button">Log out</button></div>
   <div class="panel">
     <p id="svcName" class="svc"></p>
     <div id="waiting">
@@ -138,6 +139,15 @@
   let openedAt = 0;
   let dismissedAt = {};
   let timer = null;
+
+  function logout(message) {
+    stop();
+    pin = '';
+    current = null;
+    localStorage.removeItem('mooch.pin');
+    $('pinErr').textContent = message || '';
+    show(message ? 'pinView' : 'landingView');
+  }
 
   function show(view) {
     for (const v of ['landingView', 'pinView', 'homeView', 'codeView']) $(v).classList.toggle('on', v === view);
@@ -219,7 +229,7 @@
     try {
       await fetchCodes();
     } catch (e) {
-      if (e.auth) { pin = ''; localStorage.removeItem('mooch.pin'); stop(); show('pinView'); $('pinErr').textContent = e.message; return; }
+      if (e.auth) { logout(e.message); return; }
       $('netErr').textContent = "Can't reach MoochTV right now. Check your internet, or alert the Benefactor.";
       return;
     }
@@ -259,6 +269,8 @@
     if (document.visibilityState === 'visible' && pin) tick();
   });
 
+  $('logoutBtn').addEventListener('click', () => logout());
+  $('logoutBtn2').addEventListener('click', () => logout());
   $('moochBtn').addEventListener('click', () => { show('pinView'); $('pinInput').focus(); });
   $('pinBack').addEventListener('click', () => show('landingView'));
 
