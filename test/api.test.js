@@ -95,3 +95,10 @@ test('health reports setup without revealing secrets', async () => {
   assert.equal(res.body.redis, 'ok');
   assert.ok(!JSON.stringify(res.body).includes('secret-key'));
 });
+
+test('texts that are not from a streaming service are dropped and not stored', async () => {
+  const res = mockRes();
+  await ingest(req({ method: 'POST', query: { key: 'secret-key' }, body: { text: 'Your Chase code is 552901', source: 'text' } }), res);
+  assert.equal(res.body.ok, false);
+  assert.equal(db.size, 0);
+});

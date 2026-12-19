@@ -34,7 +34,7 @@ Cloudflare accepts a Gmail signup and costs nothing. It needs moochtv.com's DNS 
    Optional: under **Destination addresses**, add and verify your personal Gmail so you also get a normal copy of every email.
 4. **Create the Email Worker.** Cloudflare → **Workers & Pages → Create → Worker** (start from "Hello World"), name it `moochtv-email`, Deploy, then **Edit code**: replace everything with [`cloudflare/email-worker.js`](cloudflare/email-worker.js) and Deploy.
 5. **Worker settings → Variables and Secrets**, add:
-   - `INGEST_URL` (text): `https://moochtv.com/api/ingest`
+   - `INGEST_URL` (text): `https://www.moochtv.com/api/ingest`
    - `INGEST_KEY` (secret): the same value as in Vercel
    - `FORWARD_TO` (text, optional): your verified personal Gmail
 6. **Route the mail.** Email Routing → **Routing rules → Catch-all address** → Action **Send to a Worker** → `moochtv-email` → enable. Now any address `@moochtv.com` goes to MoochTV.
@@ -42,17 +42,21 @@ Cloudflare accepts a Gmail signup and costs nothing. It needs moochtv.com's DNS 
 
 <details><summary>Other inbound services (if you ever skip Cloudflare)</summary>
 
-`/api/ingest` also accepts Postmark, Mailgun and SendGrid inbound webhooks: point their webhook at `https://moochtv.com/api/ingest?key=YOUR_INGEST_KEY`.
+`/api/ingest` also accepts Postmark, Mailgun and SendGrid inbound webhooks: point their webhook at `https://www.moochtv.com/api/ingest?key=YOUR_INGEST_KEY`.
 </details>
 
 ### 3. Catch texted codes on your iPhone
-1. **Shortcuts → Automation → + → Message**. Message contains: `code`. Choose **Run Immediately** and turn off **Notify When Run**.
+Only Netflix and Peacock usually text codes, so make one automation for each (repeat these steps with `Peacock`):
+
+1. **Shortcuts → Automation → + → Message**. Message contains: `Netflix`. Choose **Run Immediately** and turn off **Notify When Run**.
 2. Add action **Get Contents of URL**:
-   - URL: `https://moochtv.com/api/ingest`
+   - URL: `https://www.moochtv.com/api/ingest`
    - Method: **POST**
    - Headers: `x-mooch-key` = your `INGEST_KEY`
    - Request Body: **JSON** with `text` = *Shortcut Input → Content* (the message), and `source` = `text`.
 3. Text yourself "Netflix code 4321" from another phone to test.
+
+Safety net: MoochTV throws away any text that doesn't name a streaming service, without storing it, so a bank or doctor code that slips through never reaches the kids.
 
 ### 4. Point the streaming accounts at the new address
 Change each service's account email to `codes@moochtv.com` (or one address per service like `netflix@moochtv.com`; all of them land in MoochTV). Where a service asks "email or text?", pick email.

@@ -18,6 +18,13 @@ export default async function handler(req, res) {
   const { service, code, subject } = parseIncoming(req.body);
   const source = req.body?.source === 'text' || req.query?.source === 'text' ? 'text' : 'email';
   const { from, text } = normalizeIncoming(req.body);
+
+  // Texts come from Dad's own phone, so anything that isn't from a streaming service
+  // (bank codes, doctor reminders...) is dropped without being stored anywhere.
+  if (source === 'text' && service === 'other') {
+    return res.status(200).json({ ok: false, reason: 'not a streaming service text, ignored' });
+  }
+
   await saveMail({ service, source, code, from: from.slice(0, 200), subject: String(subject || '').slice(0, 200), text: text.slice(0, 4000) });
 
   if (!code) {
