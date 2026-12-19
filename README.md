@@ -46,9 +46,9 @@ Cloudflare accepts a Gmail signup and costs nothing. It needs moochtv.com's DNS 
 </details>
 
 ### 3. Catch texted codes on your iPhone
-Only Netflix and Peacock usually text codes, so make one automation for each (repeat these steps with `Peacock`):
+One automation catches every text with a code; MoochTV decides what the kids see.
 
-1. **Shortcuts → Automation → + → Message**. Message contains: `Netflix`. Choose **Run Immediately** and turn off **Notify When Run**.
+1. **Shortcuts → Automation → + → Message**. Message contains: `code`. Choose **Run Immediately** and turn off **Notify When Run**.
 2. Add action **Get Contents of URL**:
    - URL: `https://www.moochtv.com/api/ingest`
    - Method: **POST**
@@ -56,7 +56,8 @@ Only Netflix and Peacock usually text codes, so make one automation for each (re
    - Request Body: **JSON** with `text` = *Shortcut Input → Content* (the message), and `source` = `text`.
 3. Text yourself "Netflix code 4321" from another phone to test.
 
-Safety net: MoochTV throws away any text that doesn't name a streaming service, without storing it, so a bank or doctor code that slips through never reaches the kids.
+What MoochTV keeps: texts naming Netflix, Disney+, Hulu, HBO Max / Max, Paramount+ or Peacock.
+What it throws away, without storing anything: every other text (bank, doctor, work codes) and Apple Account codes, which unlock far more than Apple TV. For Apple TV, use Family Sharing instead.
 
 ### 4. Point the streaming accounts at the new address
 Change each service's account email to `codes@moochtv.com` (or one address per service like `netflix@moochtv.com`; all of them land in MoochTV). Where a service asks "email or text?", pick email.

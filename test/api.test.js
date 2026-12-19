@@ -102,3 +102,29 @@ test('texts that are not from a streaming service are dropped and not stored', a
   assert.equal(res.body.ok, false);
   assert.equal(db.size, 0);
 });
+
+test('streaming texts are kept, Apple Account and other texts are dropped', async () => {
+  const keep = [
+    ['Netflix: Your sign-in code is 5183', 'netflix'],
+    ['Your Disney+ one-time passcode is 640218', 'disney'],
+    ['Hulu verification code: 778812', 'hulu'],
+    ['Max: Your code is 448120', 'hbomax'],
+    ['HBO Max code 120934', 'hbomax'],
+    ['Paramount+ verification code 338190', 'paramount'],
+    ['Peacock: 392017 is your verification code', 'peacock'],
+  ];
+  for (const [text, service] of keep) {
+    db.clear();
+    const res = mockRes();
+    await ingest(req({ method: 'POST', query: { key: 'secret-key' }, body: { text, source: 'text' } }), res);
+    assert.equal(res.body.ok, true, text);
+    assert.equal(res.body.service, service, text);
+  }
+  for (const text of ['Your Apple Account code is: 482913. Do not share it.', 'Your Chase code is 552901', 'Max 3 attempts. Your bank code 1234']) {
+    db.clear();
+    const res = mockRes();
+    await ingest(req({ method: 'POST', query: { key: 'secret-key' }, body: { text, source: 'text' } }), res);
+    assert.equal(res.body.ok, false, text);
+    assert.equal(db.size, 0, text);
+  }
+});

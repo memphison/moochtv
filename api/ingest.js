@@ -19,9 +19,11 @@ export default async function handler(req, res) {
   const source = req.body?.source === 'text' || req.query?.source === 'text' ? 'text' : 'email';
   const { from, text } = normalizeIncoming(req.body);
 
-  // Texts come from Dad's own phone, so anything that isn't from a streaming service
-  // (bank codes, doctor reminders...) is dropped without being stored anywhere.
-  if (source === 'text' && service === 'other') {
+  // Texts come from Dad's own phone through one broad "contains code" automation, so
+  // anything that isn't from a streaming service (bank codes, doctor reminders...) is
+  // dropped without being stored anywhere. Apple texts are dropped too: those are Dad's
+  // Apple Account sign-in codes, which unlock far more than Apple TV.
+  if (source === 'text' && (service === 'other' || service === 'apple')) {
     return res.status(200).json({ ok: false, reason: 'not a streaming service text, ignored' });
   }
 
