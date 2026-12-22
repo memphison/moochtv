@@ -112,7 +112,7 @@
       <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
       <p class="meta">Mooching in progress…</p>
       <ol class="steps">
-        <li>On the TV, pick <b>send code</b>. If it asks how, choose <b>email</b>.</li>
+        <li>On the TV, pick <b>send code</b><span id="how"></span>.</li>
         <li>Keep this screen open. The code pops up here in a few seconds.</li>
       </ol>
     </div>
@@ -176,6 +176,7 @@
     const data = await res.json();
     serverSkew = data.now - Date.now();
     codes = data.codes || {};
+    $('how').textContent = data.texts ? ' (email or text is fine)' : ', and choose email if it asks';
   }
 
   const now = () => Date.now() + serverSkew;

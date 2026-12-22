@@ -35,6 +35,7 @@ function mockRes() {
   const res = { statusCode: 0, headers: {}, body: null };
   res.status = (c) => { res.statusCode = c; return res; };
   res.json = (b) => { res.body = b; return res; };
+  res.send = (b) => { res.body = b; return res; };
   res.setHeader = (k, v) => { res.headers[k] = v; };
   return res;
 }
@@ -196,4 +197,45 @@ test('Netflix Get Code button reaches the kids as a link', async () => {
   assert.equal(netflix.link, 'https://www.netflix.com/account/travel/verify?nftoken=a&b=2');
   assert.equal(netflix.code, null);
   assert.equal((await mailbox('135799')).items[0].links.length, 2);
+});
+
+// --- Rented text numbers ---
+const setPhone = (id, phone) => call(families, { method: 'PATCH', query: { id }, headers: { 'x-parent-pin': '135799' }, body: { phone } });
+const sms = (To, Body, key = 'secret-key') => call(ingest, { method: 'POST', query: { key }, body: { MessageSid: 'SM1', From: '55555', To, Body } });
+
+test('a text to a rented number reaches only the family that owns it', async () => {
+  const { id, kidPass, parentPin } = (await addFamily('Smith')).body.family;
+  assert.equal((await setPhone(id, '+1 (901) 555-0123')).body.phone, '9015550123');
+  const res = await sms('+19015550123', 'Peacock: 392017 is your verification code');
+  assert.equal(res.body, '<Response/>');
+  assert.equal((await kidCodes(kidPass)).peacock.code, '392017');
+  assert.deepEqual(await kidCodes('2468'), {});
+
+  await sms('+19015550123', 'Your code is 551122');
+  assert.equal((await kidCodes(kidPass)).other, undefined);
+  assert.equal((await mailbox(parentPin)).items[0].code, '551122');
+
+  await sms('+19015550123', 'Your Apple Account code is: 482913');
+  await sms('+19015559999', 'Netflix code 4321');
+  assert.equal((await sms('+19015550123', 'Netflix code 4321', 'nope')).statusCode, 401);
+  assert.equal((await mailbox(parentPin)).items.length, 2);
+  assert.equal((await mailbox('135799')).items.length, 0);
+});
+
+test('text numbers are validated, unique, replaceable and removed with the family', async () => {
+  const { id, kidPass } = (await addFamily('Smith')).body.family;
+  const texts = async (pin) => (await call(codes, { headers: { 'x-family-pin': pin } })).body.texts;
+  assert.equal(await texts(kidPass), false);
+  assert.equal(await texts('2468'), true);
+  assert.equal((await setPhone(id, '555')).statusCode, 400);
+  assert.equal((await setPhone('nobody', '9015550123')).statusCode, 400);
+  await setPhone(id, '9015550123');
+  assert.equal(await texts(kidPass), true);
+  assert.equal((await setPhone('home', '9015550123')).statusCode, 400);
+  await setPhone(id, '9015550124');
+  assert.equal((await setPhone('home', '9015550123')).statusCode, 200);
+  await call(families, { method: 'DELETE', query: { id }, headers: { 'x-parent-pin': '135799' } });
+  assert.equal(db.has('phone:9015550124'), false);
+  assert.equal(db.has('phoneof:smith'), false);
+  assert.equal(db.get('phone:9015550123'), 'home');
 });

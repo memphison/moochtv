@@ -1,8 +1,9 @@
-// Receives codes: inbound email webhooks (Postmark, Mailgun, SendGrid) and the iPhone Shortcut.
+// Receives codes: inbound email webhooks (Postmark, Mailgun, SendGrid), texts to a rented
+// number (Twilio webhook) and the iPhone Shortcut.
 // Protected by INGEST_KEY, passed as ?key=... or the x-mooch-key header.
 import { parseIncoming, normalizeIncoming } from '../lib/parse.js';
 import { saveCode, saveMail } from '../lib/store.js';
-import { HOME, familyForAddress } from '../lib/families.js';
+import { HOME, familyForAddress, familyForPhone } from '../lib/families.js';
 import { safeEqual } from '../lib/auth.js';
 
 export default async function handler(req, res) {
@@ -16,6 +17,9 @@ export default async function handler(req, res) {
   }
 
   const { service, code, link, subject } = parseIncoming(req.body);
+  // Twilio posts texts to a family's rented number as a form with MessageSid, To and Body.
+  if (req.body?.MessageSid) return rentedNumberText(req, res, { service, code });
+
   const source = req.body?.source === 'text' || req.query?.source === 'text' ? 'text' : 'email';
   const { from, text, links } = normalizeIncoming(req.body);
 
@@ -42,4 +46,20 @@ export default async function handler(req, res) {
 
   const record = await saveCode(family, service, code, { source, link, subject: String(subject || '').slice(0, 120) });
   return res.status(200).json({ ok: true, forward, service: record.service, expiresAt: record.expiresAt });
+}
+
+// Nobody's personal texts arrive at a rented number, so texts that don't name a service are
+// kept for the Benefactor. Kids don't see those: phone numbers get recycled, and the code
+// could be meant for a stranger. Apple Account codes are dropped, as everywhere else.
+async function rentedNumberText(req, res, { service, code }) {
+  const family = await familyForPhone(req.body.To);
+  if (family && service !== 'apple') {
+    const text = String(req.body.Body || '').slice(0, 4000);
+    const from = String(req.body.From || '').slice(0, 200);
+    await saveMail(family, { service, source: 'text', code, from, subject: text.slice(0, 80), text });
+    if (code && service !== 'other') await saveCode(family, service, code, { source: 'text' });
+  }
+  // An empty TwiML reply tells Twilio not to text anything back.
+  res.setHeader('Content-Type', 'text/xml');
+  return res.status(200).send('<Response/>');
 }
