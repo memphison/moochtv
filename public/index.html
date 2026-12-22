@@ -25,6 +25,7 @@
   .grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
   .tile { position:relative; border:0; border-radius:22px; padding:22px 14px; min-height:118px; color:#fff;
     font-size:20px; font-weight:700; text-align:left; display:flex; flex-direction:column; justify-content:flex-end; cursor:pointer; }
+  [hidden] { display:none !important; }
   .tile:active { transform:scale(0.97); }
   .badge { position:absolute; top:12px; right:12px; background:#fff; color:#111; font-size:12px; font-weight:800;
     border-radius:999px; padding:4px 9px; }
@@ -43,7 +44,7 @@
   .dots i { width:14px; height:14px; border-radius:50%; background:var(--accent); animation:b 1.2s infinite ease-in-out; }
   .dots i:nth-child(2){ animation-delay:.15s } .dots i:nth-child(3){ animation-delay:.3s }
   @keyframes b { 0%,80%,100%{ transform:scale(.5); opacity:.4 } 40%{ transform:scale(1); opacity:1 } }
-  input.pin { width:100%; font-size:34px; text-align:center; letter-spacing:12px; padding:14px; border-radius:16px;
+  input.pin { width:100%; font-size:34px; text-align:center; letter-spacing:8px; padding:14px; border-radius:16px;
     border:2px solid #3a3550; background:#1a1828; color:var(--text); margin-top:16px; }
   .err { color:#ff8a8a; min-height:22px; margin-top:10px; }
   .help { margin-top:18px; font-size:14px; color:var(--muted); }
@@ -62,6 +63,7 @@
   .tagline { text-align:center; color:var(--muted); font-size:14px; margin-top:22px; }
   .logout { white-space:nowrap; flex-shrink:0; margin-left:12px; background:none; border:1px solid #3a3550; color:var(--muted); border-radius:999px; padding:8px 14px; font-size:14px; cursor:pointer; }
   .tagline.bright { text-wrap:balance; color:#fff; font-size:16px; font-weight:600; margin-top:26px; }
+  a.btn { text-align:center; text-decoration:none; }
   .yay { color:var(--accent); font-weight:700; margin:0; }
 </style>
 </head>
@@ -110,7 +112,7 @@
       <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
       <p class="meta">Mooching in progress…</p>
       <ol class="steps">
-        <li>On the TV, pick <b>send code</b> (email or text is fine).</li>
+        <li>On the TV, pick <b>send code</b>. If it asks how, choose <b>email</b>.</li>
         <li>Keep this screen open. The code pops up here in a few seconds.</li>
       </ol>
     </div>
@@ -119,6 +121,7 @@
       <div id="codeText" class="code"></div>
       <p id="codeMeta" class="meta"></p>
       <p class="meta">Another successful act of financial dependence.</p>
+      <a id="codeLink" class="btn" target="_blank" rel="noopener noreferrer" hidden>Get the code from Netflix</a>
       <button id="copyBtn" class="btn" type="button">Copy code</button>
       <button id="newBtn" class="btn ghost" type="button">I need a new code</button>
     </div>
@@ -217,7 +220,10 @@
     $('ready').hidden = !c;
     $('slow').hidden = !!c || Date.now() - openedAt < 120000;
     if (c) {
-      $('codeText').textContent = c.code;
+      $('codeText').hidden = $('copyBtn').hidden = !!c.link;
+      $('codeLink').hidden = !c.link;
+      if (c.link) $('codeLink').href = c.link; else $('codeLink').removeAttribute('href');
+      $('codeText').textContent = c.code || '';
       const left = Math.max(0, Math.round((c.expiresAt - now()) / 60000));
       $('codeMeta').textContent = `Arrived ${ago(now() - c.at)} by ${c.source === 'text' ? 'text' : 'email'} · good for about ${left} more min`;
     }
@@ -281,6 +287,14 @@
   $('logoutBtn2').addEventListener('click', () => logout());
   $('moochBtn').addEventListener('click', () => { show('pinView'); $('pinInput').focus(); });
   $('pinBack').addEventListener('click', () => show('landingView'));
+
+  // Invite links look like moochtv.com/#pass=12345678. The part after # never reaches a server log.
+  const invite = location.hash.match(/^#pass=(\d{8})$/);
+  if (invite) {
+    pin = invite[1];
+    localStorage.setItem('mooch.pin', pin);
+    history.replaceState(null, '', '/');
+  }
 
   if (pin) { show('homeView'); renderGrid(); poll(15000); } else { show('landingView'); }
 })();

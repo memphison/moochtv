@@ -13,8 +13,8 @@
   h1 { font-size:24px; margin:0 0 4px; }
   h1 + .m { margin-bottom:14px; }
   a.home { color:#a49fc0; text-decoration:none; display:inline-block; margin-bottom:10px; }
-  form { display:flex; gap:8px; margin-bottom:16px; }
-  input { flex:1; font-size:18px; padding:10px; border-radius:10px; border:1px solid #3a3550; background:#1a1828; color:#fff; }
+  form { display:flex; min-width:0; gap:8px; margin-bottom:16px; }
+  input { flex:1; min-width:0; font-size:18px; padding:10px; border-radius:10px; border:1px solid #3a3550; background:#1a1828; color:#fff; }
   button { font-size:16px; padding:10px 16px; border-radius:10px; border:0; background:#ffcf4a; color:#1b1600; font-family:inherit; font-weight:700; -webkit-appearance:none; appearance:none; }
   details { background:#221f33; border-radius:14px; padding:12px 14px; margin-bottom:10px; }
   summary { cursor:pointer; }
@@ -24,6 +24,18 @@
   .tools { display:none; gap:8px; margin-bottom:14px; flex-wrap:wrap; }
   .tools.on { display:flex; }
   .tools button { background:transparent; color:#f4f2ff; border:1px solid #3a3550; font-weight:600; }
+  [hidden] { display:none !important; }
+  .card { background:#221f33; border-radius:14px; padding:14px; margin-bottom:14px; line-height:1.45; }
+  .card h2, .card summary { font-size:18px; font-weight:700; margin:0; }
+  .card h3 { font-size:15px; margin:18px 0 4px; color:#ffcf4a; }
+  .card p { margin:4px 0 10px; font-size:15px; }
+  .addr { font-size:18px; font-weight:700; word-break:break-all; user-select:all; }
+  .svcs { list-style:none; padding:0; margin:8px 0; display:grid; grid-template-columns:1fr 1fr; gap:6px; font-size:15px; }
+  .svcs li { color:#a49fc0; } .svcs li.ok { color:#7fe0a0; }
+  .fam { border-top:1px solid #3a3550; padding:12px 0 4px; }
+  .fam .row { display:flex; gap:8px; margin-top:8px; }
+  button.quiet { background:transparent; color:#f4f2ff; border:1px solid #3a3550; font-weight:600; }
+  .links a { display:inline-block; color:#1b1600; background:#ffcf4a; font-weight:700; text-decoration:none; border-radius:10px; padding:8px 12px; margin:8px 8px 0 0; font-size:14px; }
 </style>
 </head>
 <body>
@@ -31,11 +43,131 @@
 <h1>Benefactor HQ</h1>
 <p class="m">Benefactor's Eyes Only. Your children are thriving. Your checking account is not.</p>
 <form id="f"><input id="p" type="password" inputmode="numeric" placeholder="Benefactor PIN" aria-label="Benefactor PIN"><button>Enter</button></form>
-<div id="tools" class="tools"><button id="out" type="button">Log out</button></div>
+<div id="tools" class="tools"><button id="again" type="button">Check for new mail</button><button id="out" type="button">Log out</button></div>
 <div id="err" class="err"></div>
+<details id="setup" class="card" hidden>
+  <summary>Set up your family</summary>
+  <h3>1. Your MoochTV email address</h3>
+  <div id="addr" class="addr"></div>
+  <p><button id="copyAddr" type="button">Copy address</button></p>
+  <h3>2. Move your streaming accounts to it</h3>
+  <p>On each service's website, open Account and change the email to the address above. Your password stays the same. If the service sends a confirmation, it shows up at the bottom of this page.</p>
+  <p>If the account has a phone number on it, remove it, so codes come by email instead of text.</p>
+  <ul id="svcs" class="svcs"></ul>
+  <p class="m">A check mark means MoochTV has received an email from that service. For Apple TV, use Apple's Family Sharing instead.</p>
+  <div id="invite">
+    <h3>3. Invite your Moochers</h3>
+    <p>Their Mooch Pass is <b id="kidPass"></b>. The link signs them in. If they add MoochTV to their Home Screen, they may need to type the pass once.</p>
+    <p><button id="shareKid" type="button">Send invite</button></p>
+  </div>
+</details>
+<details id="families" class="card" hidden>
+  <summary>Other families</summary>
+  <p>Each family gets its own email address, passes and mailbox. They can't see your codes, and theirs don't show up here.</p>
+  <form id="addFam"><input id="famName" maxlength="40" placeholder="Family name" aria-label="Family name" autocomplete="off"><button>Add</button></form>
+  <div id="famErr" class="err" role="alert"></div>
+  <div id="famList"></div>
+</details>
 <div id="list"></div>
 <script>
 (() => {
+  const $ = (id) => document.getElementById(id);
+  const SERVICES = [['netflix', 'Netflix'], ['disney', 'Disney+'], ['hulu', 'Hulu'], ['hbomax', 'HBO Max'], ['paramount', 'Paramount+'], ['peacock', 'Peacock']];
+  const spaced = (pass) => pass.replace(/(\d{4})(\d{4})/, '$1 $2');
+  let currentPin = '';
+  let kidPass = '';
+
+  // Opens the phone's share sheet, or copies the message where there isn't one.
+  async function share(button, text) {
+    const label = button.dataset.label || (button.dataset.label = button.textContent);
+    try {
+      if (navigator.share) { await navigator.share({ text }); return; }
+      await navigator.clipboard.writeText(text);
+      button.textContent = 'Copied!';
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+      button.textContent = 'Could not copy';
+    }
+    setTimeout(() => { button.textContent = label; }, 2000);
+  }
+
+  function renderSetup(family, items) {
+    const seen = new Set(items.filter((it) => it.source === 'email').map((it) => it.service));
+    $('addr').textContent = family.address;
+    $('svcs').replaceChildren(...SERVICES.map(([id, name]) => {
+      const li = document.createElement('li');
+      li.textContent = `${seen.has(id) ? '✓' : '○'} ${name}`;
+      li.classList.toggle('ok', seen.has(id));
+      return li;
+    }));
+    kidPass = family.kidPass || '';
+    $('invite').hidden = !kidPass;
+    $('kidPass').textContent = spaced(kidPass);
+    if ($('setup').hidden) $('setup').open = !family.isHome;
+    $('setup').hidden = false;
+  }
+
+  async function families(method = 'GET', { query = '', body } = {}) {
+    const res = await fetch('/api/families' + query, {
+      method, cache: 'no-store',
+      headers: { 'x-parent-pin': currentPin, 'content-type': 'application/json' },
+      body: body && JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Something went wrong. Try again.');
+    return data;
+  }
+
+  function button(label, onClick, quiet) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    if (quiet) b.className = 'quiet';
+    b.addEventListener('click', () => onClick(b));
+    return b;
+  }
+
+  async function loadFamilies() {
+    const data = await families();
+    $('famList').replaceChildren(...data.families.map((fam) => {
+      const d = document.createElement('div');
+      d.className = 'fam';
+      const name = document.createElement('b');
+      name.textContent = fam.name;
+      const info = document.createElement('div');
+      info.className = 'm';
+      info.textContent = `${fam.address} · Benefactor PIN ${spaced(fam.parentPin)} · Mooch Pass ${spaced(fam.kidPass)}`;
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.append(
+        button('Send setup link', (b) => share(b, `You're the Benefactor. Set up MoochTV for your family here: ${location.origin}/parent#pin=${fam.parentPin}\n\nKeep this link to yourself. If it asks for a PIN later, yours is ${spaced(fam.parentPin)}.`)),
+        button('Remove', async () => {
+          if (!confirm(`Remove ${fam.name}? Email to ${fam.address} will stop working, so they should move their streaming accounts to another address first.`)) return;
+          $('famErr').textContent = '';
+          try { await families('DELETE', { query: `?id=${encodeURIComponent(fam.id)}` }); await loadFamilies(); }
+          catch (e) { $('famErr').textContent = e.message; }
+        }, true),
+      );
+      d.append(name, info, row);
+      return d;
+    }));
+  }
+
+  $('copyAddr').addEventListener('click', async (e) => {
+    try { await navigator.clipboard.writeText($('addr').textContent); e.target.textContent = 'Copied!'; }
+    catch { e.target.textContent = 'Press and hold the address to copy'; }
+  });
+  $('shareKid').addEventListener('click', (e) => share(e.target, `Need a streaming code? Get it here: ${location.origin}/#pass=${kidPass}\n\nYour Mooch Pass is ${spaced(kidPass)}.`));
+  $('addFam').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('famErr').textContent = '';
+    try {
+      await families('POST', { body: { name: $('famName').value } });
+      $('famName').value = '';
+      await loadFamilies();
+    } catch (err) { $('famErr').textContent = err.message; }
+  });
+
   const f = document.getElementById('f'), p = document.getElementById('p'), list = document.getElementById('list'), err = document.getElementById('err');
   async function load(pin) {
     err.textContent = '';
@@ -43,6 +175,10 @@
     const data = await res.json().catch(() => ({}));
     if (!res.ok) { err.textContent = res.status === 401 ? 'Wrong Benefactor PIN.' : (data.error || 'Could not load'); sessionStorage.removeItem('mooch.parent'); return; }
     sessionStorage.setItem('mooch.parent', pin);
+    currentPin = pin;
+    renderSetup(data.family, data.items);
+    $('families').hidden = !data.family.isHome;
+    if (data.family.isHome) loadFamilies().catch((e) => { $('famErr').textContent = e.message; });
     f.style.display = 'none';
     document.getElementById('tools').classList.add('on');
     list.replaceChildren();
@@ -58,7 +194,18 @@
       pre.textContent = it.text || '';
       s.appendChild(document.createElement('br'));
       s.appendChild(m);
-      d.append(s, pre);
+      const links = document.createElement('div');
+      links.className = 'links';
+      for (const l of it.links || []) {
+        if (!/^https:\/\//i.test(l.url)) continue;
+        const a = document.createElement('a');
+        a.href = l.url;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.textContent = `${l.label} (${new URL(l.url).hostname})`;
+        links.appendChild(a);
+      }
+      d.append(s, links, pre);
       list.appendChild(d);
     }
   }
@@ -66,9 +213,19 @@
   document.getElementById('out').addEventListener('click', () => {
     sessionStorage.removeItem('mooch.parent');
     list.replaceChildren(); err.textContent = '';
+    currentPin = ''; kidPass = '';
+    $('famList').replaceChildren(); $('setup').hidden = $('families').hidden = true;
     tools.classList.remove('on'); f.style.display = ''; p.value = '';
   });
   f.addEventListener('submit', (e) => { e.preventDefault(); load(p.value.trim()); });
+  $('again').addEventListener('click', () => load(currentPin));
+
+  // Setup links look like /parent#pin=12345678. The part after # never reaches a server log.
+  const invite = location.hash.match(/^#pin=(\d{8})$/);
+  if (invite) {
+    sessionStorage.setItem('mooch.parent', invite[1]);
+    history.replaceState(null, '', location.pathname);
+  }
   const saved = sessionStorage.getItem('mooch.parent');
   if (saved) load(saved);
 })();

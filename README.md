@@ -6,7 +6,8 @@ The kids open **moochtv.com**, tap the app that's asking for a code, and the cod
 
 - Every streaming account uses an address at `@moochtv.com` (for example `codes@moochtv.com`).
 - Mail to moochtv.com is caught by Cloudflare Email Routing; a small Cloudflare Email Worker posts it to `/api/ingest`.
-- Texted codes are posted to `/api/ingest` by an iPhone Shortcuts automation on Dad's phone.
+- Texted codes can optionally be posted to `/api/ingest` by an iPhone Shortcuts automation.
+- Each family has its own address, Mooch Pass, Benefactor PIN and mailbox. `FAMILY_PIN` and `PARENT_PIN` belong to the original family, which uses `codes@`.
 - MoochTV pulls out the code, keeps it for 15 minutes, and shows it on the page behind the Mooch Pass (`FAMILY_PIN`).
 - Every email and text that arrives (codes or not, such as password resets and billing) is kept in **Benefactor HQ** (`/parent`) for 30 days, behind the Benefactor PIN (`PARENT_PIN`).
 
@@ -45,10 +46,12 @@ Cloudflare accepts a Gmail signup and costs nothing. It needs moochtv.com's DNS 
 `/api/ingest` also accepts Postmark, Mailgun and SendGrid inbound webhooks: point their webhook at `https://www.moochtv.com/api/ingest?key=YOUR_INGEST_KEY`.
 </details>
 
-### 3. Catch texted codes on your iPhone
-One automation catches every text with a code; MoochTV decides what the kids see.
+### 3. Texted codes (optional, not needed by other families)
+Skip this if every account sends its codes by email, which is the simpler setup: remove the phone number from the streaming account.
 
-1. **Shortcuts → Automation → + → Message**. Message contains: `code`. Choose **Run Immediately** and turn off **Notify When Run**.
+To forward texts from an iPhone, make one automation per service that texts you (for example `Netflix` and `Peacock`):
+
+1. **Shortcuts → Automation → + → Message**. Message contains: the service's name. Choose **Run Immediately** and turn off **Notify When Run**.
 2. Add action **Get Contents of URL**:
    - URL: `https://www.moochtv.com/api/ingest`
    - Method: **POST**
@@ -56,14 +59,27 @@ One automation catches every text with a code; MoochTV decides what the kids see
    - Request Body: **JSON** with `text` = *Shortcut Input → Content* (the message), and `source` = `text`.
 3. Text yourself "Netflix code 4321" from another phone to test.
 
-What MoochTV keeps: texts naming Netflix, Disney+, Hulu, HBO Max / Max, Paramount+ or Peacock.
-What it throws away, without storing anything: every other text (bank, doctor, work codes) and Apple Account codes, which unlock far more than Apple TV. For Apple TV, use Family Sharing instead.
+As a backup, the server throws away, without storing, any text that doesn't name a streaming service, plus Apple Account codes. Texts always go to the original family.
 
 ### 4. Point the streaming accounts at the new address
 Change each service's account email to `codes@moochtv.com` (or one address per service like `netflix@moochtv.com`; all of them land in MoochTV). Where a service asks "email or text?", pick email.
 
 ### 5. Kids' phones
 Open moochtv.com in Safari → Share → **Add to Home Screen**. Enter the family PIN once.
+
+## Other families
+
+Another family needs no Shortcut, no Vercel and no Cloudflare. Everything comes by email.
+
+One-time change: in Cloudflare **Email Routing → Routing rules**, turn on the **Catch-all address** with **Send to a Worker → `moochtv-email`** (step 2.6), and redeploy the Worker with the current [`cloudflare/email-worker.js`](cloudflare/email-worker.js). The older Worker copies every family's email to `FORWARD_TO`.
+
+1. In Benefactor HQ, open **Other families**, type a name and tap **Add**. "Smith" gets `smith@moochtv.com`, a Benefactor PIN and a Mooch Pass.
+2. Tap **Send setup link** and text it to their Benefactor.
+3. They change the email on each streaming account to their address, remove the phone number from those accounts, and invite their kids from the same page.
+
+Each family sees only its own codes and mail. The original Benefactor runs the database, so could technically read any of it. Mail to an address no family owns is bounced.
+
+Netflix's "temporary access code" email has a **Get Code** button instead of a code. Kids see that button on the Netflix tile. Other links in emails show only in Benefactor HQ.
 
 ## Development
 
