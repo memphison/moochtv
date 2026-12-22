@@ -1,6 +1,6 @@
 // Parent-only: the most recent emails and texts that reached this Benefactor's family.
 import { recentMail, pinFailures, recordPinFailure } from '../lib/store.js';
-import { HOME, addressFor, familyForPass, getFamily } from '../lib/families.js';
+import { HOME, addressFor, familyForPass, getFamily, getPhone } from '../lib/families.js';
 import { clientIp } from '../lib/auth.js';
 
 export default async function handler(req, res) {
@@ -15,7 +15,7 @@ export default async function handler(req, res) {
     await recordPinFailure(ip);
     return res.status(401).json({ error: 'Wrong parent PIN' });
   }
-  const family = { id, isHome: id === HOME, address: addressFor(id) };
+  const family = { id, isHome: id === HOME, address: addressFor(id), phone: await getPhone(id) };
   if (id !== HOME) {
     const f = await getFamily(id);
     family.name = f?.name;

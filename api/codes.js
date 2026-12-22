@@ -1,7 +1,7 @@
 // Returns the current (unexpired) code for each service. Needs the family PIN.
 import { SERVICE_IDS } from '../lib/parse.js';
 import { getCodes, clearCode, pinFailures, recordPinFailure } from '../lib/store.js';
-import { familyForPass } from '../lib/families.js';
+import { HOME, familyForPass, getPhone } from '../lib/families.js';
 import { clientIp } from '../lib/auth.js';
 
 const MAX_PIN_FAILURES = 10;
@@ -29,5 +29,5 @@ export default async function handler(req, res) {
   }
 
   const codes = await getCodes(family, SERVICE_IDS);
-  return res.status(200).json({ now: Date.now(), codes });
+  return res.status(200).json({ now: Date.now(), codes, texts: family === HOME || !!(await getPhone(family)) });
 }

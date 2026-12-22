@@ -77,6 +77,14 @@ One-time change: in Cloudflare **Email Routing → Routing rules**, turn on the 
 2. Tap **Send setup link** and text it to their Benefactor.
 3. They change the email on each streaming account to their address, remove the phone number from those accounts, and invite their kids from the same page.
 
+### Texts without a Shortcut (optional)
+
+Give a family its own rented US number and point the number's incoming-message webhook (HTTP POST) at `https://www.moochtv.com/api/ingest?key=YOUR_INGEST_KEY`. The format is Twilio's. Then save the number under that family in **Other families**, and have them use it as the phone number on their streaming accounts.
+
+- Each family needs its own number: it tells MoochTV whose text it is, and Netflix allows a verified number on only one account.
+- On Twilio, ask support to enable receiving from short codes. Twilio doesn't guarantee that verification codes arrive, so test each service first.
+- Texts that don't name a streaming service show only in Benefactor HQ. Apple Account codes are dropped.
+
 Each family sees only its own codes and mail. The original Benefactor runs the database, so could technically read any of it. Mail to an address no family owns is bounced.
 
 Netflix's "temporary access code" email has a **Get Code** button instead of a code. Kids see that button on the Netflix tile. Other links in emails show only in Benefactor HQ.

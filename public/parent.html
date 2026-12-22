@@ -33,6 +33,7 @@
   .svcs { list-style:none; padding:0; margin:8px 0; display:grid; grid-template-columns:1fr 1fr; gap:6px; font-size:15px; }
   .svcs li { color:#a49fc0; } .svcs li.ok { color:#7fe0a0; }
   .fam { border-top:1px solid #3a3550; padding:12px 0 4px; }
+  form.phone { margin:8px 0 0; }
   .fam .row { display:flex; gap:8px; margin-top:8px; }
   button.quiet { background:transparent; color:#f4f2ff; border:1px solid #3a3550; font-weight:600; }
   .links a { display:inline-block; color:#1b1600; background:#ffcf4a; font-weight:700; text-decoration:none; border-radius:10px; padding:8px 12px; margin:8px 8px 0 0; font-size:14px; }
@@ -52,7 +53,7 @@
   <p><button id="copyAddr" type="button">Copy address</button></p>
   <h3>2. Move your streaming accounts to it</h3>
   <p>On each service's website, open Account and change the email to the address above. Your password stays the same. If the service sends a confirmation, it shows up at the bottom of this page.</p>
-  <p>If the account has a phone number on it, remove it, so codes come by email instead of text.</p>
+  <p id="phoneHelp"></p>
   <ul id="svcs" class="svcs"></ul>
   <p class="m">A check mark means MoochTV has received an email from that service. For Apple TV, use Apple's Family Sharing instead.</p>
   <div id="invite">
@@ -67,6 +68,7 @@
   <form id="addFam"><input id="famName" maxlength="40" placeholder="Family name" aria-label="Family name" autocomplete="off"><button>Add</button></form>
   <div id="famErr" class="err" role="alert"></div>
   <div id="famList"></div>
+  <div class="fam"><b>Your family</b><div class="m">Optional. Your iPhone Shortcut keeps working either way.</div><div id="homePhone"></div></div>
 </details>
 <div id="list"></div>
 <script>
@@ -74,6 +76,7 @@
   const $ = (id) => document.getElementById(id);
   const SERVICES = [['netflix', 'Netflix'], ['disney', 'Disney+'], ['hulu', 'Hulu'], ['hbomax', 'HBO Max'], ['paramount', 'Paramount+'], ['peacock', 'Peacock']];
   const spaced = (pass) => pass.replace(/(\d{4})(\d{4})/, '$1 $2');
+  const prettyPhone = (p) => p.replace(/(\d{3})(\d{3})(\d{4})/, '($1) $2-$3');
   let currentPin = '';
   let kidPass = '';
 
@@ -94,6 +97,11 @@
   function renderSetup(family, items) {
     const seen = new Set(items.filter((it) => it.source === 'email').map((it) => it.service));
     $('addr').textContent = family.address;
+    $('phoneHelp').textContent = family.phone
+      ? `If the account has a phone number on it, change it to ${prettyPhone(family.phone)}. Texted codes sent there show up in MoochTV.`
+      : family.isHome
+        ? 'Texted codes still arrive through the Shortcut on your iPhone.'
+        : 'If the account has a phone number on it, remove it, so codes come by email instead of text.';
     $('svcs').replaceChildren(...SERVICES.map(([id, name]) => {
       const li = document.createElement('li');
       li.textContent = `${seen.has(id) ? '✓' : '○'} ${name}`;
@@ -127,8 +135,34 @@
     return b;
   }
 
+  // One line per family for the rented number that catches its texts.
+  function phoneForm(id, phone) {
+    const form = document.createElement('form');
+    form.className = 'phone';
+    const input = document.createElement('input');
+    input.type = 'tel';
+    input.autocomplete = 'off';
+    input.placeholder = 'Rented text number';
+    input.setAttribute('aria-label', 'Rented text number');
+    input.value = phone ? prettyPhone(phone) : '';
+    const save = document.createElement('button');
+    save.className = 'quiet';
+    save.textContent = 'Save';
+    form.append(input, save);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      $('famErr').textContent = '';
+      try {
+        await families('PATCH', { query: `?id=${encodeURIComponent(id)}`, body: { phone: input.value } });
+        await load(currentPin);
+      } catch (err) { $('famErr').textContent = err.message; }
+    });
+    return form;
+  }
+
   async function loadFamilies() {
     const data = await families();
+    $('homePhone').replaceChildren(phoneForm(data.home.id, data.home.phone));
     $('famList').replaceChildren(...data.families.map((fam) => {
       const d = document.createElement('div');
       d.className = 'fam';
@@ -148,7 +182,7 @@
           catch (e) { $('famErr').textContent = e.message; }
         }, true),
       );
-      d.append(name, info, row);
+      d.append(name, info, phoneForm(fam.id, fam.phone), row);
       return d;
     }));
   }
