@@ -3,16 +3,20 @@ import assert from 'node:assert/strict';
 import ingest from '../api/ingest.js';
 import codes from '../api/codes.js';
 import mail from '../api/mail.js';
+import families from '../api/families.js';
 
 // In-memory fake of the Upstash REST API.
 const db = new Map();
 globalThis.fetch = async (_url, opts) => {
   const [cmd, ...args] = JSON.parse(opts.body);
   let result = null;
-  if (cmd === 'SET') db.set(args[0], args[1]);
+  if (cmd === 'SET') { if (!args.includes('NX') || !db.has(args[0])) { db.set(args[0], args[1]); result = 'OK'; } }
+  else if (cmd === 'SADD') db.set(args[0], [...new Set([...(db.get(args[0]) || []), args[1]])]);
+  else if (cmd === 'SREM') db.set(args[0], (db.get(args[0]) || []).filter((v) => v !== args[1]));
+  else if (cmd === 'SMEMBERS') result = db.get(args[0]) || [];
   else if (cmd === 'GET') result = db.get(args[0]) ?? null;
   else if (cmd === 'MGET') result = args.map((k) => db.get(k) ?? null);
-  else if (cmd === 'DEL') db.delete(args[0]);
+  else if (cmd === 'DEL') args.forEach((k) => db.delete(k));
   else if (cmd === 'LPUSH') { const l = db.get(args[0]) || []; l.unshift(args[1]); db.set(args[0], l); }
   else if (cmd === 'LTRIM') { const l = db.get(args[0]) || []; db.set(args[0], l.slice(Number(args[1]), Number(args[2]) + 1)); }
   else if (cmd === 'LRANGE') { result = (db.get(args[0]) || []).slice(Number(args[1]), Number(args[2]) + 1); }
@@ -127,4 +131,69 @@ test('streaming texts are kept, Apple Account and other texts are dropped', asyn
     assert.equal(res.body.ok, false, text);
     assert.equal(db.size, 0, text);
   }
+});
+
+// --- Other families ---
+const call = async (handler, o) => { const res = mockRes(); await handler(req(o), res); return res; };
+const addFamily = (name) => call(families, { method: 'POST', headers: { 'x-parent-pin': '135799' }, body: { name } });
+const email = (envelopeTo, raw) => call(ingest, { method: 'POST', headers: { 'x-mooch-key': 'secret-key' }, body: { raw, envelopeTo } });
+const hulu = (code) => `From: Hulu <no-reply@hulumail.com>\r\nSubject: Your code\r\nContent-Type: text/plain\r\n\r\nYour verification code is ${code}`;
+const kidCodes = async (pin) => (await call(codes, { headers: { 'x-family-pin': pin } })).body.codes;
+const mailbox = async (pin) => (await call(mail, { headers: { 'x-parent-pin': pin } })).body;
+
+test('each family sees only its own codes and mail', async () => {
+  const smith = (await addFamily('The Smiths')).body.family;
+  const jones = (await addFamily('Jones')).body.family;
+  assert.equal(smith.address, 'thesmiths@moochtv.com');
+
+  assert.equal((await email('TheSmiths@moochtv.com', hulu('111222'))).body.forward, false);
+  assert.equal((await email('codes@moochtv.com', hulu('333444'))).body.forward, true);
+
+  assert.equal((await kidCodes(smith.kidPass)).hulu.code, '111222');
+  assert.equal((await kidCodes('2468')).hulu.code, '333444');
+  assert.deepEqual(await kidCodes(jones.kidPass), {});
+
+  assert.equal((await mailbox(smith.parentPin)).items.length, 1);
+  assert.equal((await mailbox(jones.parentPin)).items.length, 0);
+  assert.equal((await mailbox('135799')).items.length, 1);
+});
+
+test('a kid pass does not open the parent mailbox, and only the original Benefactor manages families', async () => {
+  const { kidPass, parentPin } = (await addFamily('Smith')).body.family;
+  assert.equal((await call(mail, { headers: { 'x-parent-pin': kidPass } })).statusCode, 401);
+  assert.equal((await call(codes, { headers: { 'x-family-pin': parentPin } })).statusCode, 401);
+  for (const pin of [parentPin, kidPass, '2468', '', undefined]) {
+    assert.equal((await call(families, { headers: { 'x-parent-pin': pin } })).statusCode, 401);
+  }
+});
+
+test('family names must be unique and not reserved', async () => {
+  const first = (await addFamily('Smith')).body.family;
+  for (const name of ['smith', 'codes', 'Netflix', 'Admin', '!', '']) assert.equal((await addFamily(name)).statusCode, 400, name);
+  assert.deepEqual(await kidCodes(first.kidPass), {});
+  assert.equal([...db.keys()].filter((k) => k.startsWith('pass:')).length, 2);
+});
+
+test('mail to an unknown address is refused and not stored', async () => {
+  const res = await email('nobody@moochtv.com', hulu('111222'));
+  assert.equal(res.body.reject, true);
+  assert.equal(db.size, 0);
+});
+
+test('removing a family deletes its passes, codes and mail', async () => {
+  const { id, kidPass } = (await addFamily('Smith')).body.family;
+  await email('smith@moochtv.com', hulu('111222'));
+  assert.equal((await call(families, { method: 'DELETE', query: { id }, headers: { 'x-parent-pin': '135799' } })).statusCode, 200);
+  assert.equal((await call(codes, { headers: { 'x-family-pin': kidPass } })).statusCode, 401);
+  assert.deepEqual([...db.keys()].filter((k) => !k.startsWith('pinfail')), ['families']);
+});
+
+test('Netflix Get Code button reaches the kids as a link', async () => {
+  const raw = 'From: Netflix <info@account.netflix.com>\r\nSubject: Your temporary access code\r\nContent-Type: text/html\r\n\r\n' +
+    '<a href="https://www.netflix.com/password?x=1">Change password</a><a href="https://www.netflix.com/account/travel/verify?nftoken=a&amp;b=2"><b>Get Code</b></a>';
+  await email('codes@moochtv.com', raw);
+  const { netflix } = await kidCodes('2468');
+  assert.equal(netflix.link, 'https://www.netflix.com/account/travel/verify?nftoken=a&b=2');
+  assert.equal(netflix.code, null);
+  assert.equal((await mailbox('135799')).items[0].links.length, 2);
 });

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseIncoming, extractCode, detectService } from '../lib/parse.js';
+import { parseIncoming, extractCode, extractCodeLink, extractLinks, detectService } from '../lib/parse.js';
 
 test('Netflix household email (Postmark shape)', () => {
   const r = parseIncoming({
@@ -55,4 +55,20 @@ test('service detection', () => {
   assert.equal(detectService('Hulu <hulu@hulumail.com>'), 'hulu');
   assert.equal(detectService('Max <no-reply@max.com>'), 'hbomax');
   assert.equal(detectService('random@example.com', 'hello'), 'other');
+});
+
+test('only Netflix access-code links are handed to kids', () => {
+  const link = (label, url) => extractCodeLink([{ label, url }]);
+  assert.ok(link('Get Code', 'https://www.netflix.com/some/new/path?t=1'));
+  assert.ok(extractCodeLink([], 'Get your code: https://www.netflix.com/account/travel/verify?nftoken=x'));
+  assert.equal(link('Get Code', 'https://netflix.com.evil.example/account/travel/verify'), null);
+  assert.equal(link('Get Code', 'https://evilnetflix.com/account/travel/verify'), null);
+  assert.equal(link('Get Code', 'http://www.netflix.com/account/travel/verify'), null);
+  assert.equal(link('Reset password', 'https://www.netflix.com/password?t=1'), null);
+  assert.equal(link('Yes, this was me', 'https://www.netflix.com/account/update-primary-location?t=1'), null);
+});
+
+test('email links keep only labelled https links', () => {
+  const html = '<a href="javascript:alert(1)">Bad</a><a href="https://a.com/x"><img></a><a class="b" href=\'https://a.com/v?a=1&amp;b=2\'>Verify <b>email</b></a>';
+  assert.deepEqual(extractLinks(html), [{ label: 'Verify email', url: 'https://a.com/v?a=1&b=2' }]);
 });

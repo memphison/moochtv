@@ -11,7 +11,7 @@ export default async function handler(req, res) {
     lastMessageAt: null,
   };
   try {
-    const mail = await recentMail();
+    const mail = await recentMail('home');
     out.redis = 'ok';
     out.messagesReceived = mail.length;
     out.lastMessageAt = mail[0] ? new Date(mail[0].at).toISOString() : null;
